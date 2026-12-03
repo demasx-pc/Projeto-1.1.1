@@ -1,11 +1,12 @@
-# Build do app iOS (SwiftUI) — repo: ThreeOneOSFive.xcodeproj, scheme 3105
-name: iOS Build (3105)
+# Build do app iOS (SwiftUI) — gera .app e empacota em IPA "não assinado" (para testes/reassinar depois)
+name: iOS Build + IPA (3105)
 
 on:
   push:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch: # permite rodar manualmente pela aba Actions
 
 jobs:
   build:
@@ -18,7 +19,8 @@ jobs:
       - name: Show Xcode
         run: xcodebuild -version
 
-      - name: Build (scheme 3105)
+      # 1) Compilar (sem assinatura)
+      - name: Build (scheme 3105, sem assinatura)
         run: |
           xcodebuild \
             -project ThreeOneOSFive.xcodeproj \
@@ -26,4 +28,39 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath "$PWD/build" \
             build
+
+      # 2) Localizar o .app gerado dentro de build/Build/Products/Release-iphoneos
+      - name: Locate .app
+        run: |
+          set -euo pipefail
+          APP_PATH="$(find "$PWD/build/Build/Products" -type d -name '*.app' | head -n 1)"
+          if [ -z "${APP_PATH:-}" ]; then
+            echo "ERRO: nenhum .app encontrado em build/Build/Products"
+            find "$PWD/build/Build/Products" -maxdepth 2 -ls || true
+            exit 1
+          fi
+          echo "APP_PATH=$APP_PATH" >> "$GITHUB_ENV"
+          echo "Encontrado: $APP_PATH"
+
+      # 3) Montar estrutura Payload e gerar IPA (zip)
+      - name: Package IPA (não assinado)
+        run: |
+          set -euo pipefail
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          # Nome do ipa (pode ajustar)
+          IPA_NAME="3105-unsigned.ipa"
+          zip -r "$IPA_NAME" Payload
+          echo "IPA pronto: $IPA_NAME"
+          ls -la "$IPA_NAME"
+
+      # 4) Publicar IPA como artifact para download
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3105-unsigned-ipa
+          path: 3105-unsigned.ipa
+          if-no-files-found: error
