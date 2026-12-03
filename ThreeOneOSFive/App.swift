@@ -279,7 +279,8 @@ struct ThreeOneOSSixApp: App {
             await MainActor.run { updateOffer = offer }
         }
     }
-// ==========================================
+
+    // ==========================================
 // 1. GERENCIADOR DE CONEXÃO COM O KEYAUTH (API 1.3)
 // ==========================================
 class KeyAuthManager: ObservableObject {
@@ -428,15 +429,24 @@ class KeyAuthManager: ObservableObject {
 struct TelaLoginView: View {
     @ObservedObject var auth = KeyAuthManager.shared
     @State private var chaveDigitada = UserDefaults.standard.string(forKey: "KeyAuth_Licenca_Salva") ?? ""
-
-        var body: some View {
+    
+    // LINK DIRETO DA SUA IMAGEM DE FUNDO:
+    private let linkImagemFundo = "https://i.postimg.cc/tgf6h5P0/Resolucao-certa.png"
+    
+    var body: some View {
         ZStack {
-            // IMAGEM DE FUNDO LOCAL (instantânea, sem delay de rede)
-        Image("LoginBackground")
-                .resizable()
-                .scaledToFill()
-                .ignoresSafeArea()
-
+            // IMAGEM DE FUNDO EM TELA CHEIA
+            AsyncImage(url: URL(string: linkImagemFundo)) { fase in
+                if let imagem = fase.image {
+                    imagem
+                        .resizable()
+                        .scaledToFill()
+                        .ignoresSafeArea()
+                } else {
+                    Color.black.ignoresSafeArea()
+                }
+            }
+            
             // DEGRADÊ ESCURO SÓ NA PARTE DE BAIXO (Para destacar o login sem tampar a arte)
             LinearGradient(
                 gradient: Gradient(colors: [Color.clear, Color.clear, Color.clear]),
@@ -444,7 +454,7 @@ struct TelaLoginView: View {
                 endPoint: .bottom
             )
             .ignoresSafeArea()
-
+            
             // CAIXA DE LOGIN POSICIONADA NA PARTE INFERIOR
             VStack {
                 Spacer()
@@ -568,5 +578,7 @@ struct BordaNeonLED: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
     }
 }
