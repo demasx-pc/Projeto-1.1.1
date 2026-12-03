@@ -194,93 +194,7 @@ class AppState: ObservableObject {
     }
 }
 
-import SwiftUI
-import UIKit
-
-@main
-struct ThreeOneOSSixApp: App {
-    @StateObject private var appState = AppState()
-    @StateObject private var patchDraftCoordinator = PatchDraftCoordinator()
-    @StateObject private var fileOperationCoordinator = FileOperationCoordinator()
-    @StateObject private var patchStore = PatchProjectStore()
-    @StateObject private var repositoryStore = PackageRepositoryStore()
-    @StateObject private var migrationTaskCenter = MigrationTaskCenter()
-    @StateObject private var auth = KeyAuthManager.shared
-    @AppStorage(AppLanguage.storageKey) private var languageCode = AppLanguage.english.rawValue
-    @State private var showOnboarding = OnboardingStore.shouldShow()
-    @State private var showAttribution = false
-    @State private var updateOffer: AppUpdateChecker.Offer?
-    @State private var configImportError: String?
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    init() {
-        // Seed the UI language before the first view body runs. `@AppStorage`
-        // reads UserDefaults on every access, so a write here is visible to
-        // the first render. A stored value always wins — see seedIfNeeded.
-        LanguageResolver.seedIfNeeded()
-        setupLogCapture()
-        let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        let appBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        let cpu = DeviceCPU.cpuFamily.map { String(format: "0x%X", $0) } ?? "unknown"
-        log("app: 3106 \(appVersion) (\(appBuild)) launching — iOS \(AppInfo.osVersion) (\(AppInfo.osBuild)) \(AppInfo.machineName) cpu=\(cpu)")
-        SandboxAccess.prepare()
-        TempSpaceRegistry.purgeExpired()
-    }
-
-    private var language: AppLanguage {
-        AppLanguage(rawValue: languageCode) ?? .english
-    }
-
-    private func importConfigPackage(at url: URL) {
-        do {
-            _ = try MigrationConfigBackupService.importPackage(at: url)
-            migrationTaskCenter.refreshStoredSets()
-            configImportError = nil
-            log("migration: config package imported — \(url.lastPathComponent)")
-        } catch {
-            log("migration: config package import failed — \(error)")
-            configImportError = language.errorText(error)
-        }
-    }
-
-    /// GestaltX #133: a share extension may drop packages into the App Group
-    /// inbox without delivering an onOpenURL callback. Read whichever App
-    /// Group the side-loaded build was actually signed with.
-    private func importSharedConfigPackages() {
-        guard let group = SandboxAccess.appGroup,
-              let inbox = FileManager.default
-                .containerURL(forSecurityApplicationGroupIdentifier: group)?
-                .appendingPathComponent("SharedConfigInbox", isDirectory: true) else { return }
-        let urls = (try? FileManager.default.contentsOfDirectory(
-            at: inbox,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-        )) ?? []
-        for url in urls where url.pathExtension.lowercased()
-            == MigrationConfigBackupService.packageExtension {
-            importConfigPackage(at: url)
-            try? FileManager.default.removeItem(at: url)
-        }
-    }
-
-    private func checkForUpdate() {
-        Task {
-            guard let offer = await AppUpdateChecker.check() else { return }
-            await MainActor.run { updateOffer = offer }
-        }
-    }
-
-    /// Foreground-switch variant: 30-minute throttle lives in the checker
-    /// (persisted), so repeated quick app switches cost nothing.
-    private func checkForUpdateThrottled() {
-        Task {
-            guard let offer = await AppUpdateChecker.throttledForegroundCheck() else { return }
-            await MainActor.run { updateOffer = offer }
-        }
-    }
-
-    // ==========================================
+// ==========================================
 // 1. GERENCIADOR DE CONEXÃO COM O KEYAUTH (API 1.3)
 // ==========================================
 class KeyAuthManager: ObservableObject {
@@ -580,5 +494,4 @@ struct BordaNeonLED: View {
         .allowsHitTesting(false)
     }
 }
-    }
 }
