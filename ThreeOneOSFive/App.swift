@@ -31,7 +31,7 @@ struct ThreeOneOSFiveApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                ContentView()
+                LoginView()
                     .environmentObject(appState)
                     .environmentObject(patchDraftCoordinator)
                     .environmentObject(fileOperationCoordinator)
@@ -189,6 +189,160 @@ class AppState: ObservableObject {
                     self.exploitStatus = .failed(method: "kexploit", code: -1)
                     log("app: kernel exploit failed — relaunch the app before retrying")
                 }
+            }
+        }
+    }
+}
+
+// ==========================================
+// COLE TUDO DAQUI PARA BAIXO NA LINHA 197
+// ==========================================
+
+class KeyAuthManager: ObservableObject {
+    // 1. PREENCHA ESTES 3 CAMPOS COM OS DADOS DO SEU PAINEL KEYAUTH:
+    private let appName = "Demarte9bp's Application"
+    private let ownerId = "gCSAX1QBSV"
+    private let version = "1.0"
+    
+    private let baseURL = "https://keyauth.win/api/1.3/"
+    
+    @Published var isAuthenticated = false
+    @Published var statusMessage = ""
+    @Published var isLoading = false
+    
+    private var sessionId: String = ""
+    private var isInitialized = false
+    
+    private var hwid: String {
+        return UIDevice.current.identifierForVendor?.uuidString ?? "ios-device-unknown"
+    }
+    
+    func initSession() {
+        guard !isInitialized else { return }
+        isLoading = true
+        
+        var components = URLComponents(string: baseURL)!
+        components.queryItems = [
+            URLQueryItem(name: "type", value: "init"),
+            URLQueryItem(name: "ver", value: version),
+            URLQueryItem(name: "name", value: appName),
+            URLQueryItem(name: "ownerid", value: ownerId)
+        ]
+        
+        guard let url = components.url else { return }
+        
+        URLSession.shared.dataTask(with: url) { data, _, error in
+            DispatchQueue.main.async {
+                self.isLoading = false
+                guard let data = data, error == nil,
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    self.statusMessage = "Erro de conexão com a KeyAuth 1.3."
+                    return
+                }
+                
+                if let success = json["success"] as? Bool, success,
+                   let sid = json["sessionid"] as? String {
+                    self.sessionId = sid
+                    self.isInitialized = true
+                } else {
+                    self.statusMessage = json["message"] as? String ?? "Falha ao iniciar sessão."
+                }
+            }
+        }.resume()
+    }
+    
+    func login(username: String, password: String) {
+        guard !sessionId.isEmpty else {
+            self.statusMessage = "Sessão não iniciada. Reinicie o app."
+            return
+        }
+        
+        isLoading = true
+        var components = URLComponents(string: baseURL)!
+        components.queryItems = [
+            URLQueryItem(name: "type", value: "login"),
+            URLQueryItem(name: "username", value: username),
+            URLQueryItem(name: "pass", value: password),
+            URLQueryItem(name: "code", value: ""),
+            URLQueryItem(name: "hwid", value: hwid),
+            URLQueryItem(name: "sessionid", value: sessionId),
+            URLQueryItem(name: "name", value: appName),
+            URLQueryItem(name: "ownerid", value: ownerId)
+        ]
+        
+        executarRequisicao(url: components.url)
+    }
+    
+    private func executarRequisicao(url: URL?) {
+        guard let url = url else { return }
+        
+        URLSession.shared.dataTask(with: url) { data, _, error in
+            DispatchQueue.main.async {
+                self.isLoading = false
+                guard let data = data, error == nil,
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    self.statusMessage = "Erro ao processar resposta do servidor."
+                    return
+                }
+                
+                if let success = json["success"] as? Bool, success {
+                    self.isAuthenticated = true
+                    self.statusMessage = ""
+                } else {
+                    self.statusMessage = json["message"] as? String ?? "Usuário ou senha inválidos."
+                }
+            }
+        }.resume()
+    }
+}
+
+struct LoginView: View {
+    @StateObject private var keyAuth = KeyAuthManager()
+    @State private var username = ""
+    @State private var password = ""
+    
+    var body: some View {
+        if keyAuth.isAuthenticated {
+            // ATENÇÃO AQUI: Veja a explicação no passo 3!
+            ContentView()
+        } else {
+            VStack(spacing: 20) {
+                Text("Login")
+                    .font(.largeTitle)
+                    .bold()
+                
+                TextField("Usuário", text: $username)
+                    .textFieldStyle(RoundedBorderTextFieldStyle())
+                    .autocapitalization(.none)
+                
+                SecureField("Senha", text: $password)
+                    .textFieldStyle(RoundedBorderTextFieldStyle())
+                
+                if !keyAuth.statusMessage.isEmpty {
+                    Text(keyAuth.statusMessage)
+                        .foregroundColor(.red)
+                        .font(.caption)
+                }
+                
+                Button(action: {
+                    keyAuth.login(username: username, password: password)
+                }) {
+                    if keyAuth.isLoading {
+                        ProgressView()
+                    } else {
+                        Text("Entrar")
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(Color.blue)
+                            .foregroundColor(.white)
+                            .cornerRadius(10)
+                    }
+                }
+                .disabled(keyAuth.isLoading)
+            }
+            .padding()
+            .onAppear {
+                keyAuth.initSession()
             }
         }
     }
